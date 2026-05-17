@@ -1,0 +1,29 @@
+# Core deep learning
+torch>=2.0.0
+torchaudio>=2.0.0
+
+# Demucs
+demucs>=4.0.0
+
+# Data handling
+pandas>=1.5.0
+numpy>=1.23.0
+
+# Configuration
+pyyaml>=6.0
+
+# Progress bars
+tqdm>=4.64.0
+
+# Audio backend (required by torchaudio on Windows — install via conda or pip)
+# conda install -c conda-forge ffmpeg
+# OR: pip install soundfile
+soundfile>=0.12.0
+
+# Visualization (evaluation notebook)
+matplotlib>=3.6.0
+seaborn>=0.12.0
+
+# Evaluation metrics (optional — unlocks SIR/SAR via BSS-Eval)
+# pip install mir_eval
+# mir_eval>=0.7

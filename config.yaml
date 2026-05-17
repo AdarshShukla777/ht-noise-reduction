@@ -1,0 +1,122 @@
+# =============================================================================
+# Demucs Fine-Tuning Configuration
+# All hyperparameters and paths are controlled from here.
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# Data Preparation
+# ---------------------------------------------------------------------------
+data:
+  # --- Clean music source ---
+  # Default: use MUSAN music subset (CC-licensed, downloaded by scripts/download_musan.py)
+  # To use your own music collection instead (or in addition), set custom_music_dir below.
+  musan_dir: "musan/"                    # root of the downloaded MUSAN dataset
+  use_musan_music: true                  # use musan/music/ as clean source
+  custom_music_dir: null                 # set to a path like "D:/MyMusic/" to add your own tracks
+                                         # if both use_musan_music and custom_music_dir are set,
+                                         # files from BOTH sources are pooled together.
+
+  # --- Noise source ---
+  # Always uses musan/noise/ by default.
+  noise_dir: "musan/noise/"
+
+  # --- Output dataset ---
+  output_dir: "demucs_dataset/"
+  train_samples: 1000                    # number of mixture files to synthesize for training
+  val_samples: 200                       # number of mixture files for validation
+
+  # --- Audio parameters ---
+  target_duration: 45.0                  # seconds of audio per synthesized sample
+  sample_rate: 44100                     # Hz — must match model.samplerate
+  snr_range: [-5, 20]                    # [min_dB, max_dB] signal-to-noise ratio range
+
+  # --- Clean music trimming ---
+  # Skip this many seconds from the start of each clean music file.
+  # Avoids intros/silence. Set to 0 to disable.
+  music_skip_offset: 60.0               # seconds
+
+  # --- Parallelism ---
+  num_workers_prep: 4                    # workers for dataset preparation (audio validation)
+
+# ---------------------------------------------------------------------------
+# Model Architecture (HTDemucs)
+# ---------------------------------------------------------------------------
+model:
+  sources: ["music", "noise"]           # 2-stem: clean music + noise
+  channels: 64
+  growth: 2
+  nfft: 4096
+  depth: 4
+  segment: 10.0                         # seconds — HTDemucs processing window
+  wiener_iters: 0
+  end_iters: 0
+  samplerate: 44100                     # must match data.sample_rate
+
+# ---------------------------------------------------------------------------
+# Training
+# ---------------------------------------------------------------------------
+training:
+  # --- Core ---
+  batch_size: 4
+  epochs: 250
+  learning_rate: 1.0e-5
+  weight_decay: 1.0e-5
+  lr_min: 1.0e-6                        # minimum LR for cosine annealing
+
+  # --- LR warmup ---
+  # Fraction of total epochs spent linearly ramping LR from warmup_start_factor
+  # up to learning_rate before cosine annealing takes over.
+  # 0.10 = 10%, 0.15 = 15%.  Set to 0.0 to disable warmup entirely.
+  warmup_ratio: 0.10
+  warmup_start_factor: 0.01             # LR begins at (learning_rate × start_factor)
+                                        # i.e. 1% of target LR at epoch 1
+
+  grad_clip: 1.0                        # max norm for gradient clipping
+
+  # --- Segments ---
+  # Each full-length sample is randomly cropped to this many samples for training.
+  # 441000 = 10 seconds at 44100 Hz
+  segment_length: 441000
+
+  # --- Data augmentation ---
+  augment_prob: 0.3                     # probability of applying volume augmentation per batch
+  augment_after_epoch: 5               # start augmentation only after this epoch
+
+  # --- DataLoader ---
+  num_workers: 0                        # 0 = main process (safe on Windows with multiprocessing)
+  pin_memory: true
+
+  # --- Checkpointing ---
+  checkpoint_dir: "checkpoints/"        # all checkpoints are saved here
+  # Checkpoints are saved as:  checkpoints/epoch_{N:04d}_val{loss:.4f}.pth
+  # Best checkpoint is also hard-linked as:  checkpoints/best_model.pth
+
+# ---------------------------------------------------------------------------
+# Loss Function Weights
+# ---------------------------------------------------------------------------
+loss:
+  music_weight: 2.0                     # weight on L1 loss for music stem
+  noise_weight: 1.0                     # weight on L1 loss for noise stem
+  spectral_weight: 0.3                  # weight on multi-scale STFT loss
+  perceptual_weight: 0.2                # weight on mel-spectrogram loss
+  noise_suppression_weight: 0.3         # weight on noise-bleed penalty
+
+  # SpectralLoss FFT sizes (multi-scale)
+  spectral_n_ffts: [1024, 2048]
+
+  # PerceptualLoss mel filter banks
+  perceptual_n_mels: 80
+  perceptual_n_fft: 2048
+
+# ---------------------------------------------------------------------------
+# Inference
+# ---------------------------------------------------------------------------
+inference:
+  # Default checkpoint to load (can be overridden with --model flag)
+  default_checkpoint: "checkpoints/best_model.pth"
+
+  # Long audio is processed in non-overlapping chunks to manage memory
+  chunk_size: 441000                    # 10 seconds at 44100 Hz
+
+  # Default output directory when using batch mode
+  output_dir: "outputs/"
